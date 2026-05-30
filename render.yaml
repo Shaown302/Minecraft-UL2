@@ -1,0 +1,38 @@
+# ─────────────────────────────────────────────────────────────
+#  render.yaml  — Render.com deployment configuration
+# ─────────────────────────────────────────────────────────────
+
+services:
+  # ── Bot (Python Web Service) ───────────────────────────────
+  - type: web
+    name: minebot
+    runtime: python
+    plan: free           # change to 'starter' for always-on
+    region: oregon       # or: frankfurt, singapore, ohio
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    healthCheckPath: /health
+
+    envVars:
+      - key: BOT_TOKEN
+        sync: false       # Set manually in Render dashboard
+
+      - key: GROUP_ID
+        sync: false           # Set your Telegram group ID (negative number)
+
+      - key: ADMIN_IDS
+        sync: false           # Comma-separated Telegram admin IDs
+
+      - key: SUPABASE_URL
+        sync: false
+
+      - key: SUPABASE_KEY
+        sync: false
+
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+
+      - key: PORT
+        value: "10000"
+
+

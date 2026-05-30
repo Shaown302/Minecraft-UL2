@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MineBOT — Admin Login</title>
+  <meta name="description" content="MineBOT Admin Dashboard — Minecraft Community Management" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛏️</text></svg>" />
+</head>
+<body>
+<div class="login-page">
+  <div class="login-card">
+    <div class="login-logo">
+      <span class="pixel-icon">⛏️</span>
+      <h1 class="pixel">MineBOT</h1>
+      <p>Admin Dashboard — Enter your credentials</p>
+    </div>
+
+    <div id="errorMsg" class="error-msg">
+      <span id="errorText">❌ Invalid credentials. Try again.</span>
+    </div>
+
+    <form id="loginForm" autocomplete="off">
+      <div class="form-group">
+        <label for="adminId">Telegram Admin ID</label>
+        <input
+          type="number"
+          id="adminId"
+          name="adminId"
+          placeholder="Your Telegram ID"
+          required
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="adminPass">Admin Password</label>
+        <input
+          type="password"
+          id="adminPass"
+          name="adminPass"
+          placeholder="Dashboard password"
+          required
+          autocomplete="new-password"
+        />
+      </div>
+
+      <button type="submit" class="btn btn-primary" id="loginBtn">
+        <span id="loginBtnText">🚀 Access Dashboard</span>
+      </button>
+    </form>
+
+    <p style="text-align:center;margin-top:24px;font-size:0.75rem;color:var(--text-muted);">
+      MineBOT v2.0 · Powered by Supabase &amp; Python
+    </p>
+  </div>
+</div>
+
+<!-- Supabase JS -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script>
+// ─── Config (replace with your Supabase values) ────────────────
+const SUPABASE_URL  = 'YOUR_SUPABASE_URL';
+const SUPABASE_ANON = 'YOUR_SUPABASE_ANON_KEY';
+const ADMIN_IDS     = []; // Add your admin Telegram IDs here e.g. [123456789]
+
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+// ─── Login form ────────────────────────────────────────────────
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn      = document.getElementById('loginBtn');
+  const btnText  = document.getElementById('loginBtnText');
+  const errorMsg = document.getElementById('errorMsg');
+  const errorTxt = document.getElementById('errorText');
+
+  const adminId  = parseInt(document.getElementById('adminId').value);
+  const password = document.getElementById('adminPass').value.trim();
+
+  // Show loading
+  btnText.innerHTML = '<span class="spinner"></span> Verifying...';
+  btn.disabled = true;
+  errorMsg.classList.remove('show');
+
+  try {
+    // 1. Fetch credentials/config from Supabase group_settings
+    const { data: settings, error } = await supabase
+      .from('group_settings')
+      .select('key, value')
+      .in('key', ['admin_ids', 'admin_password']);
+
+    if (error || !settings) {
+      throw new Error('Could not verify credentials. Check Supabase config.');
+    }
+
+    const settingsMap = Object.fromEntries(settings.map(s => [s.key, s.value]));
+    const dbAdminPassword = settingsMap['admin_password'];
+    const dbAdminIdsStr = settingsMap['admin_ids'] || '';
+    
+    // Parse database admin IDs
+    const dbAdminIds = dbAdminIdsStr
+      .split(',')
+      .map(x => parseInt(x.trim()))
+      .filter(x => !isNaN(x));
+
+    // Combine database admin IDs with any injected/hardcoded ADMIN_IDS
+    const allowedAdminIds = [...new Set([...dbAdminIds, ...ADMIN_IDS])];
+
+    if (allowedAdminIds.length > 0 && !allowedAdminIds.includes(adminId)) {
+      throw new Error('Your Telegram ID is not in the admin list.');
+    }
+
+    if (dbAdminPassword !== password) {
+      throw new Error('Invalid password. Access denied.');
+    }
+
+    // 3. Create session token via insert into admin_sessions
+    const token     = crypto.randomUUID() + '-' + Date.now();
+    const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+
+    const { error: sessErr } = await supabase.from('admin_sessions').insert({
+      admin_id:   adminId,
+      token:      token,
+      expires_at: expiresAt,
+    });
+
+    if (sessErr) throw new Error('Failed to create session: ' + sessErr.message);
+
+    // 4. Store in localStorage & redirect
+    localStorage.setItem('mb_token',    token);
+    localStorage.setItem('mb_admin_id', adminId);
+    localStorage.setItem('mb_expires',  expiresAt);
+
+    btnText.textContent = '✅ Redirecting...';
+    setTimeout(() => { window.location.href = 'dashboard.html'; }, 600);
+
+  } catch (err) {
+    errorTxt.textContent = '❌ ' + err.message;
+    errorMsg.classList.add('show');
+    btnText.textContent = '🚀 Access Dashboard';
+    btn.disabled = false;
+  }
+});
+
+// Auto-redirect if already logged in
+(async () => {
+  const token   = localStorage.getItem('mb_token');
+  const expires = localStorage.getItem('mb_expires');
+  if (token && expires && new Date(expires) > new Date()) {
+    window.location.href = 'dashboard.html';
+  }
+})();
+</script>
+</body>
+</html>
